@@ -46,16 +46,25 @@ raw packets on Windows.
 `sniff.py` performs ARP spoofing and raw packet capture, so it must be run
 in a terminal **with Administrator privileges**.
 
-Find the victim's LAN IP (printed by `server.js`) and your router's gateway
-IP (`ipconfig` → "Default Gateway" on the victim machine, or check your
-router admin page), then run:
+List the victim LAN IPs (printed by `server.js` on each victim machine)
+in a plain text file, one per line — see [`victims.txt`](victims.txt) for
+an example with comments explaining the format. Then find your router's
+gateway IP (`ipconfig` → "Default Gateway" on any victim machine, or check
+your router admin page), and run:
 
 ```
-python sniff.py <victim_lan_ip> <gateway_ip>
+python sniff.py --victims-file victims.txt 192.168.1.1
 ```
+
+`sniff.py` reads every IP in the file, resolves each one's MAC address
+(skipping and warning about any that are offline instead of stopping),
+and spoofs/monitors all of them simultaneously from this one terminal.
+Every captured line is prefixed with the victim IP it came from, e.g.
+`[192.168.1.22] CAPTURED PLAINTEXT LOGIN username=... password=...`, so
+multiple victims' traffic stays distinguishable in the same output.
 
 The script auto-selects a physical WiFi adapter on the same /24 subnet as
-the victim, explicitly skipping virtual adapters (VirtualBox/VMware, VPN,
+the gateway, explicitly skipping virtual adapters (VirtualBox/VMware, VPN,
 Bluetooth, loopback). It prints the selected interface's name,
 description, and IP address before sending any ARP traffic — check that
 output matches your real WiFi adapter. If it ever picks the wrong one
@@ -63,34 +72,38 @@ output matches your real WiFi adapter. If it ever picks the wrong one
 matches either the friendly name or the driver description:
 
 ```
-python sniff.py <victim_lan_ip> <gateway_ip> --iface "Wi-Fi"
-python sniff.py <victim_lan_ip> <gateway_ip> --iface "Intel(R) Wi-Fi 6 AX201 160MHz"
+python sniff.py --victims-file victims.txt 192.168.1.1 --iface "Wi-Fi"
+python sniff.py --victims-file victims.txt 192.168.1.1 --iface "Intel(R) Wi-Fi 6 AX201 160MHz"
 ```
 
 **Before running it live, preview the logic with `--dry-run`** — it prints
-the exact ARP packets that would be sent (source/dest IP and MAC, in both
-directions) and what cleanup would restore, without sending any packets,
-touching ARP tables, or changing IP forwarding, and without needing
-Administrator privileges:
+the full per-victim ARP spoof/restore plan (source/dest IP and MAC, in
+both directions, for every victim in the file) without sending any
+packets, touching ARP tables, or changing IP forwarding, and without
+needing Administrator privileges:
 
 ```
-python sniff.py <victim_lan_ip> <gateway_ip> --dry-run
+python sniff.py --victims-file victims.txt 192.168.1.1 --dry-run
 ```
 
 The script will:
-1. Resolve the victim's and gateway's MAC addresses.
-2. Enable IP forwarding on your WiFi adapter (so the victim's internet
-   keeps working while traffic is being routed through you).
-3. Continuously send spoofed ARP replies so the victim's traffic passes
-   through your machine.
-4. Sniff traffic to/from the victim on port 3000 and try to parse it as
-   HTTP.
+1. Read the victims file and resolve every victim's and the gateway's MAC
+   addresses, printing a summary table (IP → MAC, or "OFFLINE - skipped").
+2. Enable IP forwarding on your WiFi adapter (so victims' internet keeps
+   working while traffic is being routed through you).
+3. Start one spoofing thread per resolved victim, all continuously sending
+   spoofed ARP replies so each victim's traffic passes through your
+   machine.
+4. Sniff traffic to/from any resolved victim on port 3000 and try to parse
+   it as HTTP, prefixing each printed line with the victim IP it came
+   from.
 
 Press **Ctrl+C** to stop. On exit it automatically restores the correct
-ARP mappings on both the victim and the gateway and disables IP
-forwarding, so the victim's connection is left working normally. If
-anything looks off afterward, have the victim machine run `arp -d *`
-(as Administrator) to flush its ARP cache, or just reconnect to WiFi.
+ARP mappings for every victim it spoofed (logging each restoration's
+success or failure individually) and disables IP forwarding, so victims'
+connections are left working normally. If anything looks off afterward,
+have that victim machine run `arp -d *` (as Administrator) to flush its
+ARP cache, or just reconnect to WiFi.
 
 ## Comparing With and Without VPN
 
@@ -98,9 +111,9 @@ anything looks off afterward, have the victim machine run `arp -d *`
 
 1. On the server machine, run `node server.js` and note the LAN IP it
    prints.
-2. On the attacker machine, run:
+2. On the attacker machine, add that IP to `victims.txt`, then run:
    ```
-   python sniff.py <victim_lan_ip> <gateway_ip>
+   python sniff.py --victims-file victims.txt <gateway_ip>
    ```
 3. On the victim machine, open `http://<victim_lan_ip>:3000/login` and
    submit the form with `student_demo` / `demo1234`.

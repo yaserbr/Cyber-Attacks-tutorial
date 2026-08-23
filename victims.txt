@@ -1,0 +1,14 @@
+# victims.txt — list of victim LAN IPs for sniff.py --victims-file
+#
+# Format:
+#   - One IPv4 address per line.
+#   - Blank lines are ignored.
+#   - Lines starting with '#' are comments and are ignored.
+#   - Only devices that have consented to this classroom demo, on a
+#     private network you own or are authorized to test, belong here.
+#
+# Replace the placeholders below with real victim IPs before running:
+#   python sniff.py --victims-file victims.txt <gateway_lan_ip>
+
+192.168.1.21
+192.168.1.22
